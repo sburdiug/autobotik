@@ -1,0 +1,3 @@
+{"timestamp":0,"sender":"alice","text":"Во сколько финал?","twitch_message_id":"q"}
+{"timestamp":1,"sender":"bob","text":"Пойдем в другую игру"}
+{"timestamp":7,"ended_at":8,"source":"speech","speaker":"speaker_01","coverage":0.9,"text":"Финал сегодня в восемь"}

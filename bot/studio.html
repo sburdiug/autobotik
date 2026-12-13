@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ru" data-design="pulse" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Autobotico · Разбор автоответа</title>
+  <style>/*PALETTE*//*STUDIO_CSS*/</style>
+</head>
+<body>
+<template id="voice-glyph"><svg viewBox="0 0 24 24" class="icon"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-8v6"/></svg></template>
+<div id="studio">
+  <header>
+    <div class="top">
+      <div class="brand"><svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
+        <path d="M20 3v6" stroke="currentColor" stroke-width="3"/><circle cx="20" cy="4" r="3" fill="currentColor"/>
+        <path d="M3 19Q3 9 14 9H26Q37 9 37 19V24Q37 33 26 33H16L8 39V32Q3 30 3 24Z" fill="currentColor"/>
+        <rect x="7" y="14" width="26" height="14" rx="7" fill="var(--black)"/>
+        <path d="M15 19v4m10-4v4" stroke="var(--lime)" stroke-width="3.6" stroke-linecap="round"/>
+      </svg>Autobotico</div>
+      <nav aria-label="Разделы сайта">
+        <button data-tab="air" aria-current="page"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7 7q-4 5 0 10M17 7q4 5 0 10M4 4q-7 8 0 16M20 4q7 8 0 16"/></svg>Эфир</button>
+        <button data-tab="channels"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h18M3 15h18M10 3 7 21M17 3l-3 18"/></svg>Каналы <span id="channel-count">0/0</span></button>
+        <button data-tab="compare"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3h8M10 3v6L4 18q-2 3 2 3h12q4 0 2-3l-6-9V3M7 14h10"/></svg>Эксперименты</button>
+        <button data-tab="lab"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h9l10 10-8 8L3 11Z"/><circle cx="8" cy="9" r="1.3"/></svg>Разметка</button>
+        <button data-tab="profiles" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21q0-7 8-7t8 7"/></svg>Профили</button>
+      </nav>
+      <div class="tools">
+        <span class="safe" id="safety"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Z M8.7 12l2.2 2.2 4.7-5"/></svg>Только чтение Twitch</span>
+        <details id="looks">
+          <summary aria-label="Дизайн сайта"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 10h18M10 10v11"/></svg><span>Дизайн</span><strong id="look-name">Пульс</strong><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></summary>
+          <div class="look-menu" role="group" aria-label="Варианты дизайна">
+            <button data-look="pulse"><svg viewBox="0 0 54 34" aria-hidden="true"><path d="M3 17Q9 0 20 17T40 17T51 17M3 17Q14 5 23 14T40 17T51 17M3 17Q14 24 24 17T40 17T51 17"/></svg><span>Пульс<small>Основной · Волна и вклады</small></span></button>
+            <button data-look="spectrum"><svg viewBox="0 0 54 34" aria-hidden="true"><path d="M4 17h4m4-4v8m5-14v20m5-16v12m5-20v28m5-21v14m5-18v22m5-14v6m4-3h4"/></svg><span>Спектр<small>Пульс · Звуковые полосы</small></span></button>
+            <button data-look="orbit"><svg viewBox="0 0 54 34" aria-hidden="true"><ellipse cx="27" cy="17" rx="23" ry="9" transform="rotate(-24 27 17)"/><ellipse cx="27" cy="17" rx="23" ry="9" transform="rotate(24 27 17)"/><circle cx="27" cy="17" r="2"/></svg><span>Орбита<small>Пульс · Переплетение сигналов</small></span></button>
+            <button data-look="links"><svg viewBox="0 0 54 34" aria-hidden="true"><path d="M10 8h6c7 0 6 9 11 9H44M10 26h6c7 0 6-9 11-9"/><circle cx="7" cy="8" r="3"/><circle cx="7" cy="26" r="3"/><circle cx="47" cy="17" r="3"/></svg><span>Связи<small>Вклад чата и речи</small></span></button>
+            <button data-look="dialog"><svg viewBox="0 0 54 34" aria-hidden="true"><path d="M12 5h16q5 0 5 5v4q0 5-5 5h-9l-7 5v-5q-5 0-5-5v-4q0-5 5-5ZM38 13h4q5 0 5 5v3q0 5-5 5v5l-7-5H22"/></svg><span>Диалог<small>Бот и переписка</small></span></button>
+          </div>
+        </details>
+        <button id="theme" aria-label="Светлая тема"><svg class="icon sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg><svg class="icon moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="warning" role="alert" hidden></div>
+    <div id="ended" role="status" class="wait"></div>
+    <section id="sources" aria-label="Источник и момент анализа">
+      <div class="row heading">
+        <div class="heading-copy"><div class="eyebrow" id="kind">ЛОКАЛЬНЫЙ ПОВТОР</div><h1 id="page-title">Разбор автоответа</h1></div>
+        <svg id="wave" viewBox="0 0 600 140" preserveAspectRatio="none" aria-hidden="true">
+          <defs><linearGradient id="signal"><stop stop-color="var(--lime)" stop-opacity="0"/><stop offset=".35" stop-color="var(--accent)"/><stop offset=".56" stop-color="var(--accent)"/><stop offset=".78" stop-color="var(--blue)"/><stop offset="1" stop-color="var(--blue)" stop-opacity="0"/></linearGradient></defs>
+          <g id="traces" fill="none" stroke="url(#signal)" transform="translate(0 14) scale(1 .75)"></g>
+          <g id="bands" fill="none" stroke="url(#signal)" stroke-width="3.3" stroke-linecap="round"></g>
+          <g id="orbit" fill="none" stroke="url(#signal)"></g>
+        </svg>
+        <svg id="mesh" viewBox="0 0 300 106" aria-hidden="true">
+          <g stroke="var(--blue)" stroke-width="1.2" fill="none" stroke-opacity=".62">
+            <path d="M22 30C68 30 55 10 101 10M22 30C66 30 58 53 101 53M22 76C68 76 55 53 101 53M22 76C66 76 58 96 101 96"/>
+            <path d="M101 10C143 10 144 25 187 25M101 10C143 10 144 81 187 81M101 53C143 53 144 25 187 25M101 53C143 53 144 81 187 81M101 96C143 96 144 25 187 25M101 96C143 96 144 81 187 81" stroke="var(--purple)"/>
+            <path d="M187 25C239 25 219 53 270 53M187 81C239 81 219 53 270 53" stroke="var(--accent)" stroke-width="2"/>
+          </g>
+          <g fill="var(--field)" stroke-width="2">
+            <g stroke="var(--blue)"><rect x="14" y="22" width="16" height="16" rx="4"/><rect x="14" y="68" width="16" height="16" rx="4"/></g>
+            <g stroke="var(--purple)"><circle cx="101" cy="10" r="6"/><circle cx="101" cy="53" r="6"/><circle cx="101" cy="96" r="6"/><circle cx="187" cy="25" r="6"/><circle cx="187" cy="81" r="6"/></g>
+            <circle cx="270" cy="53" r="14" stroke="var(--accent)"/><circle cx="270" cy="53" r="7" fill="var(--lime)"/>
+          </g>
+        </svg>
+        <svg id="mascot" viewBox="0 0 340 145" aria-hidden="true">
+          <g fill="none" stroke="var(--drawing)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <g transform="translate(33,50) rotate(-13)">
+              <path d="M0 10Q0 0 12 0H63Q75 0 75 12V28Q75 39 61 39V51L44 39H12Q0 39 0 29Z" fill="#c7acff"/>
+              <path d="M17 19v3m8-10v16m8-12v9m8-18v25m8-19v14m8-10v6" stroke="#201c28" stroke-width="4"/>
+            </g>
+            <g transform="translate(243,28) rotate(13)">
+              <path d="M15 0H52Q67 0 67 15v11q0 15-15 15H31L13 53V40Q0 40 0 27V14Q0 0 15 0Z" fill="var(--lime)"/>
+              <path d="M20 17h28M20 25h18" stroke="#201c28" stroke-width="4"/>
+            </g>
+            <g transform="rotate(-6 169 90)">
+              <path d="M124 147q4-33 42-33t47 39" fill="#a990ee"/>
+              <path d="M169 51V30" stroke-width="5"/><circle cx="169" cy="24" r="8" fill="var(--lime)"/>
+              <rect x="96" y="71" width="145" height="35" rx="13" fill="#b9a1f2"/>
+              <rect x="108" y="43" width="121" height="87" rx="36" fill="#fffdf3"/>
+              <rect x="121" y="61" width="96" height="53" rx="24" fill="#201c28" stroke="#201c28"/>
+              <path d="M146 82v10m46-10v10" stroke="var(--lime)" stroke-width="8"/>
+              <path d="M163 94q6 7 12 0" stroke="var(--lime)"/>
+            </g>
+            <path d="M126 145q0-21 10-21t8 14m0-4q2-12 9-10t6 14m0-3q3-10 10-7t4 17M201 145q-4-14 3-17t11 7q-2-12 6-12t10 13q0-11 7-10t11 19" fill="#fffdf3"/>
+            <path d="M101 12v17m-8-9h16m137 73v15m-7-8h14M75 111v10m-5-5h10" stroke="var(--accent)"/>
+          </g>
+        </svg>
+        <div class="row controls">
+          <label>Источник<select id="source"><option value="demo">Пример · Финал</option></select></label>
+          <button id="manage" class="outline">+ Канал</button>
+          <button id="pause" class="main" hidden>Пауза</button>
+        </div>
+      </div>
+      <div id="playback" class="panel">
+        <div class="row transport">
+          <button id="prev" class="sq" aria-label="Предыдущее событие"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 5v14m12-13-9 6 9 6Z" fill="currentColor"/></svg></button>
+          <button id="next" class="sq" aria-label="Следующее событие"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M18 5v14M6 6l9 6-9 6Z" fill="currentColor"/></svg></button>
+          <input id="seek" type="range" min="1" max="3" value="3" aria-label="Номер события">
+          <output id="position" for="seek">3 / 3</output>
+          <button id="last" class="link">К последнему</button>
+        </div>
+        <div class="row subbar">
+          <span id="source-status" role="status"></span>
+          <div class="row controls">
+            <label class="inline">Ник бота <input id="login" maxlength="25" value="autobotico" autocapitalize="none" spellcheck="false"></label>
+            <label class="inline">Порог <select id="threshold"><option value="soft">0,80 · мягкий</option><option value="balanced" selected>1,00 · обычный</option><option value="strict">1,15 · строгий</option></select></label>
+            <label class="inline"><input type="checkbox" id="speech" checked> Учитывать речь</label>
+            <label class="inline"><input type="checkbox" id="supported"> Смена с опорой</label>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div id="empty" class="panel empty" hidden role="status"></div>
+    <section id="air" class="grid-air" aria-label="Объяснение решения">
+      <div class="panel stream">
+        <div class="row panel-head"><h2><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h12q3 0 3 3v8q0 3-3 3H9l-5 3v-4q-1-1-1-3V7q0-3 3-3Z M7 11h.5m4.5 0h.5m4.5 0h.5"/></svg>Чат и речь</h2><span id="totals"></span></div>
+        <div class="legend" aria-label="Фильтр ленты">
+          <button data-filter="all" aria-pressed="true">Все</button>
+          <button data-filter="focus"><i></i>Цель</button>
+          <button data-filter="score"><i></i>Вклад</button>
+          <button data-filter="window"><i></i>В окне</button>
+          <button data-filter="outside"><i></i>Вне окна</button>
+          <select id="speaker-filter" aria-label="Голос в ленте" hidden></select>
+        </div>
+        <div id="thread-info" hidden><span>Показана одна ветка</span><button id="unthread" class="link">Показать все</button></div>
+        <ol id="feed" tabindex="0" aria-label="События в порядке получения"></ol>
+        <div class="foot" id="feed-note">Нажми на реплику, чтобы увидеть её вклад.</div>
+        <section id="composer" aria-label="Черновик ответа" hidden>
+          <div class="row">
+            <div class="row controls">
+              <button id="load-profiles">Выбрать профиль OpenAI</button>
+              <select id="draft-profile" aria-label="Профиль OpenAI для черновиков" hidden></select>
+              <label id="auto-option" class="inline" hidden><input type="checkbox" id="auto-reply"> Автоответ</label>
+            </div>
+            <button id="reply" class="main">
+              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m10 5-7 7 7 7M3 12h10q8 0 8 8"/></svg>
+              Ответить
+            </button>
+          </div>
+          <p id="reply-hint" class="small"></p>
+          <div id="reply-box" hidden>
+            <div class="row"><strong class="eyebrow" id="reply-title"></strong><span class="small" id="reply-stamp"></span></div>
+            <p id="reply-target"></p>
+            <div id="reply-text" aria-live="polite"></div>
+            <div class="row controls">
+              <button id="reply-continue" class="main">Всё равно создать</button>
+              <button id="reply-approve" class="main">Одобрить</button>
+              <button id="reply-again">Другой вариант</button>
+              <button id="reply-dismiss" class="link">Отмена</button>
+            </div>
+          </div>
+          <p id="reply-notice" class="small" role="status"></p>
+        </section>
+      </div>
+      <div class="stack">
+        <div class="panel pad" id="decision-card">
+          <div class="row decision-head"><div class="eyebrow">Решение бота</div><span id="stamp"></span></div>
+          <div class="reading">
+            <div class="explanation"><h2 id="verdict"></h2><p id="reason"></p></div>
+            <div class="result">
+              <svg id="dial" viewBox="0 0 112 112" aria-hidden="true">
+                <circle cx="56" cy="56" r="51" pathLength="240" stroke-dasharray="1 3"/>
+                <circle cx="56" cy="56" r="44" pathLength="100" stroke-dasharray="82 100" transform="rotate(122 56 56)"/>
+                <circle id="arc" cx="56" cy="56" r="44" pathLength="100" transform="rotate(122 56 56)"/>
+              </svg>
+              <strong id="value"></strong><span id="goal"></span>
+            </div>
+          </div>
+          <div id="focus-quote"></div>
+          <div id="interpretation" hidden></div>
+          <details id="policy" hidden>
+            <summary>Как выбрано действие</summary>
+            <div id="action-scores"></div>
+          </details>
+          <div id="meter"><div id="fill"></div><b id="mark"></b></div>
+          <div id="contributions">
+            <div>Чат <strong id="chat-score"></strong></div>
+            <div>Речь <strong id="voice-score"></strong></div>
+            <svg viewBox="0 0 90 84" preserveAspectRatio="none" aria-hidden="true"><path d="M0 18C47 18 42 42 73 42H90"/><path d="M0 66C47 66 42 42 73 42" stroke="var(--purple)"/><circle cx="73" cy="42" r="3"/></svg>
+            <div>Итого <strong id="sum-score"></strong></div>
+          </div>
+          <div id="parts"></div>
+          <div id="changes"></div>
+        </div>
+        <div class="panel pad" id="detail-card" hidden>
+          <div class="row"><h2>Выбранная реплика</h2><button class="link" id="dismiss">Закрыть</button></div>
+          <div id="detail"></div>
+        </div>
+        <div class="panel pad"><h2>Почему эта реплика</h2><div id="ranking"></div></div>
+        <div class="panel pad"><h2>План и результат</h2><div id="outcome"></div></div>
+        <div class="panel pad" id="review-box" hidden>
+          <h2>Оценить момент</h2><p id="review-target"></p>
+          <div class="controls row"><button id="positive" class="main">Стоит ответить</button><button id="negative" class="outline">Промолчать</button></div>
+          <p role="status" id="review-result"></p>
+        </div>
+      </div>
+    </section>
+    <section id="channels" hidden>
+      <div class="heading"><div class="eyebrow">ДОСТУП К ЭФИРАМ</div><h1>Каналы</h1></div>
+      <div class="panel pad">
+        <form class="row controls" id="add-channel">
+          <label>Логин Twitch<input id="channel-name" placeholder="Например, example_channel" maxlength="26" autocomplete="off" required></label>
+          <label>Разрешение<select id="access"></select></label>
+          <button class="main">Добавить канал</button>
+        </form>
+        <p>«Наблюдать» хранит ленту в памяти до остановки. «Для обучения» сохраняет чат и расшифровки локально для разметки. Смена доступа останавливает сбор. Запрет скрывает архив и блокирует подключение.</p>
+        <p>При запуске проверяем доступность эфира и повторяем проверку каждые 90 секунд до остановки. Если Twitch перестаёт отдавать потоки, сбор автоматически прекращается.</p>
+      </div>
+      <div class="row section-head"><h2>Список каналов</h2><span>Режим речи сохраняется для каждого канала</span></div>
+      <p class="small" id="voice-help">Обычная расшифровка использует общую модель Whisper. AutoEar дополнительно различает голоса и требует больше ресурсов. При смене режима в речи возможна пауза.</p>
+      <div id="roster"></div>
+      <div class="row section-head"><h2>Записи для разбора</h2><span>После остановки наблюдения</span></div>
+      <div id="archives" class="panel pad"></div>
+    </section>
+    <section id="compare" hidden>
+      <div class="panel pad">
+        <h2>Что изменит решение</h2>
+        <p>Базовый вариант учитывает чат и речь. «Смена с опорой» разрешает вернуться к запасному вопросу, если другая реплика добавила деталь или связанный факт. Прямые обращения к боту сохраняют приоритет.</p>
+        <div id="experiments"></div>
+        <p id="summary"></p>
+        <button id="back-air" class="outline">Вернуться к ленте</button>
+      </div>
+      <div class="panel pad" id="range-box" hidden>
+        <h2>Сколько было разных поводов</h2>
+        <p>Сравнение двух вариантов при пороге 1,00. Берём до 120 событий, заканчивая выбранным моментом. Повторные решения по одной ветке объединены по идентификатору повода.</p>
+        <button id="scan" class="main">Сравнить отрезок</button>
+        <div id="report" role="status"></div>
+      </div>
+      <div class="panel pad" id="quality-box">
+        <h2>Проверка по ручным оценкам</h2>
+        <p>Оба варианта заново выбирают цель на одних и тех же записях. Учитываем только подтверждённые решения по всему окну. Попадание требует совпадения с выбранной человеком репликой или допустимой альтернативой.</p>
+        <div class="row controls">
+          <label>Набор записей<select id="dataset"><option value="pilot">Архив пилота · декабрь</option><option value="training">Каналы для обучения</option></select></label>
+          <button id="evaluate" class="main">Сверить с разметкой</button>
+        </div>
+        <div id="metrics" role="status"></div>
+      </div>
+    </section>
+    <section id="lab" hidden><iframe title="Стенд анализа и разметки" id="bench"></iframe></section>
+  </main>
+</div>
+<div id="profiles" hidden><!--PROFILES--></div>
+<script nonce="LOCAL_UI_TOKEN">/*STUDIO_JS*/</script>
+</body>
+</html>

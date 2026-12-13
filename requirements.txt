@@ -1,0 +1,10 @@
+aiogram==3.26.0
+asyncpg==0.31.0
+python-dotenv==1.2.2
+cryptography==46.0.5
+faster-whisper==1.2.0
+huggingface-hub==0.36.2
+av==18.1.1  # Faster Whisper 1.2.0 uses the metadata_errors argument removed in PyAV 19.
+streamlink==8.6.3
+numpy==2.3.3
+scikit-learn==1.7.2

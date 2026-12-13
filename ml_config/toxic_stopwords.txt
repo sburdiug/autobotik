@@ -1,0 +1,2 @@
+# Legacy file name kept for backward compatibility.
+# Prefer: ml_config/twitch_restricted_words.txt

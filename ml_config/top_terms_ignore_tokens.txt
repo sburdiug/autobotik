@@ -1,0 +1,54 @@
+# Tokens from this file are ignored in top_terms extraction.
+# One token per line. Case-insensitive.
+
+# punctuation / reaction symbols
+?
+!
+!!
+!!!
+....
+...
+<3
+
+# common chat smileys
+xd
+xdd
+xddd
+ome
+omegalul
+lul
+lulw
+kekw
+kek
+lol
+lmao
+rofl
+
+# common twitch emotes / reaction words
+kappa
+pog
+pogchamp
+poggers
+monka
+monkas
+pepega
+peepo
+copium
+gigachad
+residentsleeper
+biblethump
+4head
+catjam
+gachi
+forsen
+ez
+glitchlit
+pwgoodarrive
+gdhitoChe
+gdhitoCool
+gdhitoGdmchik
+gdhitoStrawberry
+gdhitoVanyaet
+bigsad
+popnemo
+

@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autobotico Lab</title>
+<style>
+/*PALETTE*/
+:root { font: 15px system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+body { margin: 0 auto; max-width: 1440px; padding: 1.5rem; }
+h1, h2, h3, p { margin: 0 0 .65rem; }
+h1 { font-size: 1.9rem; } h2 { font-size: 1.2rem; } h3 { font-size: 1rem; }
+main { display: grid; gap: 1rem; }
+section, article { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; min-width: 0; }
+.bar { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; }
+label { display: grid; gap: .3rem; min-width: 0; max-width: 100%; }
+button, select, input { box-sizing: border-box; font: inherit; color: inherit; background: var(--field); border: 1px solid var(--border); border-radius: .5rem; padding: .4em .65em; min-width: 0; max-width: 100%; }
+button { cursor: pointer; overflow-wrap:anywhere; } button[aria-pressed=true] { border-color: var(--accent); background: var(--tint); }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.subtle, small { color: var(--muted); }
+#lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); gap: .75rem; align-items: start; }
+.timeline { overflow: auto; max-height: 31rem; padding: 0; list-style: none; }
+.event { padding: .55rem; margin-block: .3rem; border-inline-start: .25rem solid var(--muted); background: var(--field); overflow-wrap: anywhere; }
+.event.speech { background: color-mix(in srgb,var(--purple) 10%,var(--panel)); }
+.event.excluded { color: var(--muted); background: var(--bg); }
+.event.dim { opacity: .43; }
+.event strong { margin-inline-end: .45rem; }
+.focus-ranking, .score-changes { padding-inline-start: 1.6rem; }
+.focus-ranking li, .score-changes li { margin-block: .4rem; overflow-wrap: anywhere; }
+pre { overflow: auto; max-height: 22rem; }
+details, .bar { margin-block: .55rem; }
+summary { cursor: pointer; }
+.focus-alternatives { flex-basis: 100%; min-width: 0; margin: 0; }
+.focus-alternatives div { max-height: 15rem; overflow: auto; }
+.focus-alternatives label { display: flex; align-items: start; padding: .3rem; overflow-wrap: anywhere; cursor: pointer; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><h1>Autobotico Lab</h1><p><a href="/">Вернуться к эфиру</a></p></header>
+<main>
+<section aria-labelledby="replay-title">
+  <h2 id="replay-title">Повтор записи</h2>
+  <form id="import" class="bar">
+    <label>Чат, речь и сохранённые решения <input name="files" type="file" accept=".csv,.jsonl" multiple required></label>
+    <label>Профиль <input name="profile" value="Повтор" maxlength="50" required></label>
+    <label>Канал <input name="channel" maxlength="25"></label>
+    <label>Ник бота <input name="bot" maxlength="25"></label>
+    <label>Окно анализа <select name="window_mode"><option value="bot">Настройки бота</option><option value="time">Общее окно по времени</option></select></label>
+    <label data-window="time" hidden>Общее окно, с <input name="seconds" type="number" min="10" max="600" value="90" required disabled></label>
+    <label>Приоритет чата <select name="chat_priority"><option value="0">Выкл.</option><option value="1">Низкий</option><option value="2" selected>Обычный</option><option value="3">Высокий</option></select></label>
+    <label data-window="bot">Лимит чата <input name="chat_limit" type="number" min="REPLAY_CHAT_MIN" max="REPLAY_CHAT_MAX" value="REPLAY_CHAT_DEFAULT" required></label>
+    <label>Приоритет STT <select name="speech_priority"><option value="0">Выкл.</option><option value="1">Низкий</option><option value="2" selected>Обычный</option><option value="3">Высокий</option></select></label>
+    <label data-window="bot">Окно речи, с <input name="speech_seconds" type="number" min="REPLAY_SPEECH_MIN" max="REPLAY_SPEECH_MAX" value="REPLAY_SPEECH_DEFAULT" step="60" required></label>
+    <label>Анализ <select name="method"><option value="lexical">TF-IDF</option><option value="rules">Метаданные</option><option value="hybrid">TF-IDF + локальная E5</option></select></label>
+    <label>Момент ответа <select name="mode"><option value="balanced">Обычный</option><option value="soft">Ниже порог</option><option value="strict">Выше порог</option></select></label>
+    <label>Правила автоплея <input name="autoplay_rules" type="checkbox"></label>
+    <button>Открыть запись</button>
+  </form>
+  <p id="status" role="status"></p>
+</section>
+<section aria-labelledby="lane-title">
+  <h2 id="lane-title">Ленты профилей и каналов</h2>
+  <div id="visibility" class="bar"></div>
+  <div id="lanes"></div>
+</section>
+<section aria-labelledby="branch-queue-title">
+  <h2 id="branch-queue-title">Очередь веток</h2>
+  <div id="branch-queue"></div>
+  <p id="branch-status" role="status" class="subtle"></p>
+</section>
+<section aria-labelledby="queue-title">
+  <h2 id="queue-title">Разметка записей</h2>
+  <div id="queue"></div>
+</section>
+</main>
+<script nonce="WORKBENCH_TOKEN">
+const token = 'WORKBENCH_TOKEN';
+try {
+  const [design, theme] = (localStorage.getItem('autobotico.appearance') || '').split('/');
+  if (design && theme) Object.assign(document.documentElement.dataset,{design,theme});
+} catch {}
+if (window.parent !== window) document.querySelector('header').hidden = true;
+const labels = {wait:'Подождать', skip:'Пропустить', answer:'Ответить', clarify:'Уточнить', react:'Отреагировать',
+  respond:'Ответить', open:'На проверке', deferred:'Отложено', closed:'Закрыто',
+  rejected:'Отклонено', awaiting_confirmation:'Ожидает подтверждения'};
+const signals = {direct:'прямое обращение', direct_question:'прямой вопрос', question:'вопрос', reaction:'реакция',
+  related_fact:'связанный факт', new_detail:'новая деталь', open_question:'открытый вопрос',
+  paste_repeat:'повтор пасты', emote_repeat:'повтор эмоута'};
+const contributionFormat = new Intl.NumberFormat('ru-RU', {minimumFractionDigits:2, maximumFractionDigits:4});
+const byId = id => document.getElementById(id);
+const lanes = new Map();
+const branchStates = ['open', 'deferred', 'closed'];
+let reviews = [];
+let savedBranches = new Map();
+let branchRequest = 0;
+
+function node(tag, value, parent) {
+  const element = document.createElement(tag);
+  if (value !== undefined) element.textContent = value;
+  if (parent) parent.append(element);
+  return element;
+}
+
+async function api(path, value) {
+  const headers = {'X-Local-UI-Token': token};
+  const options = {headers};
+  if (value !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    Object.assign(options, {method:'POST', body:JSON.stringify(value)});
+  }
+  const response = await fetch('/lab/' + path, options);
+  if (!response.ok) throw new Error(await response.text());
+  return response.json();
+}
+
+function field(parent, title, values, selected) {
+  const select = node('select', undefined, node('label', title, parent));
+  for (const [value, name] of values) node('option', name, select).value = value;
+  select.value = selected ?? '';
+  return select;
+}
+
+function label(snapshot, path) {
+  const kind = snapshot.archived_decision ? 'Сохранённые решения' : path === 'replay' ? 'Текущий анализ' : '';
+  return [kind, snapshot.profile_id, snapshot.channel && '#' + snapshot.channel,
+    snapshot.bot_login && '@' + snapshot.bot_login].filter(Boolean).join(' · ');
+}
+
+function replayIdentity(snapshot, selected) {
+  return {
+    profile_id:selected.profile_id || snapshot?.profile_id || 'Повтор',
+    channel:selected.channel || snapshot?.channel || '',
+    bot_login:selected.bot_login || snapshot?.bot_login || '',
+  };
+}
+
+function clock(iso) {
+  return iso.match(/T(\d\d:\d\d:\d\d(?:\.\d{1,3})?)/)?.[1] || iso;
+}
+
+function branchMap(edges, reviews, visible) {
+  const parents = new Map();
+  for (const {child_event_id:child, parent_event_id:parent} of edges) {
+    if (!visible.has(child) || !visible.has(parent)) continue;
+    parents.set(child, !parents.has(child) || parents.get(child) === parent ? parent : null);
+  }
+  for (const {edge_child:child, edge_parent:parent} of reviews) {
+    if (!visible.has(child)) continue;
+    if (visible.has(parent)) parents.set(child, parent);
+    else if (!parent) parents.delete(child);
+  }
+  const branches = new Map();
+  for (const id of parents.keys()) {
+    let root = id;
+    const visited = new Set();
+    while (parents.has(root) && !visited.has(root) && !branches.has(root)) {
+      visited.add(root);
+      root = parents.get(root);
+    }
+    if (root === null || visited.has(root)) continue;
+    root = branches.get(root) ?? root;
+    branches.set(root, root);
+    branches.set(id, root);
+  }
+  return branches;
+}
+
+function render(lane, preserveReview = false) {
+  const snapshot = lane.snapshot;
+  const analysis = lane.blind ? {} : snapshot.analysis || {};
+  const target = lane.content;
+  const previousChanges = target.querySelector('[data-score-changes]');
+  if (previousChanges) lane.scoreChangesOpen = previousChanges.open;
+  target.replaceChildren();
+  const name = label(snapshot, lane.path);
+  lane.toggle.textContent = name;
+  node('h3', name, target);
+  if (!lane.blind && snapshot.snapshot_id && !lane.savedBranch && window.parent !== window) {
+    const explain = node('button', 'Разобрать автоответ', target);
+    explain.onclick = () => window.parent.postMessage({decision:snapshot.snapshot_id}, location.origin);
+  }
+  if (snapshot.checked_at) {
+    const timeLabel = snapshot.archived_decision ? 'Время решения · ' : lane.path === 'replay' ? 'Время анализа · ' : '';
+    const line = node('p', timeLabel, target);
+    line.className = 'subtle';
+    node('time', snapshot.checked_at, line).dateTime = snapshot.checked_at;
+  }
+  if (snapshot.archived_decision) node('p', 'Версия анализатора · ' + snapshot.analysis_version, target).className = 'subtle';
+  if (lane.params) {
+    const tools = node('div', undefined, target);
+    tools.className = 'bar';
+    const cursor = node('input', undefined, node('label', snapshot.archived_decision
+      ? 'Номер решения из ' + lane.count : 'Событие по порядку получения', tools));
+    Object.assign(cursor, {type:'number', min:1, max:lane.count, value:lane.params.cursor});
+    const controls = [[-1, 'Назад'], [0, snapshot.archived_decision ? 'К решению' : 'К событию'], [1, 'Вперёд']];
+    for (const [step, text] of controls) {
+      const button = node('button', text, tools);
+      button.onclick = () => move(lane, step ? lane.params.cursor + step : Number(cursor.value));
+    }
+    if (lane.computedLane) {
+      const compare = node('button', 'Пересчитать на этот момент', tools);
+      compare.onclick = () => {
+        const computed = lane.computedLane;
+        if (computed.element.hidden) computed.toggle.click();
+        move(computed, undefined, {reference_time:snapshot.checked_at, ...replayIdentity(snapshot, computed.identity)});
+      };
+    }
+  }
+  const settings = lane.blind ? null : snapshot.settings;
+  if (settings) {
+    const method = settings.analysis_method === 'hybrid' && settings.embeddings_used
+      ? 'TF-IDF + E5' : settings.analysis_method === 'rules' ? 'Правила' : 'TF-IDF';
+    const window = settings.window_mode === 'bot'
+      ? `${settings.chat_enabled ? 'Чат · ' + settings.chat_limit + ' сообщ.' : 'Чат отключён'} / ${settings.speech_enabled ? 'Речь · ' + settings.speech_seconds + ' с' : 'Речь отключена'}`
+      : `Общее окно · ${settings.window_seconds} с`;
+    const priorities = ['выкл.', 'низкий', 'обычный', 'высокий'];
+    const chat = priorities[settings.chat_priority ?? (settings.chat_enabled ? 2 : 0)];
+    const speech = priorities[settings.speech_priority ?? (settings.speech_enabled ? 2 : 0)];
+    const lookback = settings.unanswered_window ? ` · открытые вопросы: ${settings.unanswered_window} сообщ.` : '';
+    const rules = settings.autoplay_rules ? ' · правила автоплея' : '';
+    node('p', `${window} · чат ${chat}, STT ${speech} · ${method} · ${settings.timing_mode}${rules}${lookback}`, target).className = 'subtle';
+  }
+  if (!lane.blind) node('p', [labels[snapshot.action] || snapshot.action, snapshot.reason].filter(Boolean).join(' · '), target);
+  if (!lane.blind && snapshot.score != null) {
+    const before = snapshot.previous_score;
+    const score = before?.same_cause ? `${before.score.toFixed(2)} → ${snapshot.score.toFixed(2)}` : snapshot.score.toFixed(2);
+    const threshold = before?.same_cause && before.threshold !== snapshot.threshold
+      ? `${before.threshold.toFixed(2)} → ${snapshot.threshold.toFixed(2)}` : snapshot.threshold.toFixed(2);
+    node('p', `Оценка ${score} / порог ${threshold}`, target);
+    if (before && !before.same_cause) node('small', `Предыдущий повод · ${before.score.toFixed(2)} / порог ${before.threshold.toFixed(2)}`, target);
+    if (before?.same_cause && before.changes?.length) {
+      const details = node('details', undefined, target);
+      details.dataset.scoreChanges = '';
+      details.open = Boolean(lane.scoreChangesOpen);
+      node('summary', 'Изменения вклада реплик', details);
+      const list = node('ul', undefined, details);
+      list.className = 'score-changes';
+      const events = new Map((snapshot.event_rows || []).map(row => [row.id, row]));
+      for (const change of before.changes) {
+        const event = events.get(change.event_id) || change.previous_event;
+        const item = node('li', undefined, list);
+        const source = event?.source === 'speech' ? 'STT' : event?.sender || 'Чат';
+        node('div', event ? `${source} · ${(event.text || '').slice(0, 130)}` : 'Реплика вышла из ленты', item);
+        const oldValue = contributionFormat.format(change.before?.value ?? 0);
+        const newValue = contributionFormat.format(change.after?.value ?? 0);
+        const beforeKind = signals[change.before?.kind] || change.before?.kind;
+        const afterKind = signals[change.after?.kind] || change.after?.kind;
+        const signal = beforeKind && afterKind && beforeKind !== afterKind
+          ? `${beforeKind} → ${afterKind}` : afterKind || beforeKind;
+        node('small', `${signal} · ${oldValue} → ${newValue}`, item);
+      }
+    }
+  }
+  if (analysis.focus) node('p', 'Фокус · ' + analysis.focus, target);
+  if (!lane.blind && snapshot.focus_ranking?.length) {
+    const details = node('details', undefined, target);
+    node('summary', 'Выбор опорной реплики', details);
+    const list = node('ol', undefined, details);
+    list.className = 'focus-ranking';
+    const events = new Map((snapshot.event_rows || []).map(row => [row.id, row]));
+    for (const candidate of snapshot.focus_ranking) {
+      const event = events.get(candidate.event_id);
+      if (!event) continue;
+      const item = node('li', undefined, list);
+      const source = event.source === 'speech' ? 'STT' : event.sender || 'Чат';
+      node('div', `${source} · ${(event.text || '').slice(0, 130)}`, item);
+      const signals = [candidate.event_id === analysis.focus_event_id ? 'выбрана' : '',
+        `балл ${candidate.score.toFixed(3)}`, `свежесть ${Math.round(100 * candidate.freshness)}%`,
+        candidate.cross_source ? `связь чата и речи ${candidate.cross_source.toFixed(2)}` : '',
+        candidate.direct ? 'прямое обращение' : '', candidate.question ? 'вопрос' : '',
+        candidate.repeated ? 'совпадающая реакция' : '', candidate.echo ? 'повтор' : '',
+        candidate.uncertain_speech ? 'неоднозначная речь' : ''];
+      node('small', signals.filter(Boolean).join(' · '), item);
+    }
+  }
+  if (!lane.blind && snapshot.generation_reason) node('p', snapshot.generation_reason, target);
+  const modelInput = lane.blind ? null : snapshot.generation_input || snapshot.llm_input;
+  if (!lane.blind) node('p', modelInput ? 'Передано генератору' : 'Передача генератору не зафиксирована', target);
+  if (!lane.blind && snapshot.generation_started_at) node('p', 'Начало генерации · ' + snapshot.generation_started_at, target);
+  if (!lane.blind && snapshot.delivery) node('p', 'Доставка · ' + (labels[snapshot.delivery] || snapshot.delivery), target);
+  const attempts = lane.blind ? [] : snapshot.llm_attempt_ms || [];
+  const usage = lane.blind ? [] : snapshot.llm_usage || [];
+  if (attempts.length) node('p', 'Время запросов · ' + attempts.map(ms => ms + ' мс').join(' / '), target);
+  const tokenRows = usage.map(tokens => [
+    tokens.input_tokens == null ? '' : tokens.input_tokens + ' на входе',
+    tokens.output_tokens == null ? '' : tokens.output_tokens + ' на выходе',
+    tokens.total_tokens == null ? '' : tokens.total_tokens + ' всего',
+  ].filter(Boolean).join(', ')).filter(Boolean);
+  if (tokenRows.length) {
+    const calls = node('ul', undefined, target);
+    calls.setAttribute('aria-label', 'Токены по ответам генератора');
+    for (const summary of tokenRows) node('li', 'Токены · ' + summary, calls);
+  }
+  const evidence = node('details', undefined, target);
+  evidence.hidden = lane.blind;
+  node('summary', 'Сигналы, связи и запрос', evidence);
+
+  const rows = [...(snapshot.event_rows || [])].sort((a, b) => (a.occurred_at || '').localeCompare(b.occurred_at || ''));
+  const attached = reviews.filter(row => row.snapshot_id === snapshot.snapshot_id);
+  const threadEdges = analysis.thread_edges || [];
+  const edges = new Map(threadEdges.map(edge => [edge.child_event_id, edge]));
+  for (const row of attached) {
+    if (row.edge_child && row.edge_parent) {
+      edges.set(row.edge_child, {child_event_id:row.edge_child, parent_event_id:row.edge_parent, reason:'Ручная связь'});
+    } else if (row.edge_child) edges.delete(row.edge_child);
+  }
+  node('pre', JSON.stringify({timing:analysis.reply_score, previous_timing:lane.blind ? null : snapshot.previous_score,
+    action:analysis.policy_inputs,
+    edges:[...edges.values()], llm_input:modelInput}, null, 2), evidence);
+  const branches = branchMap(threadEdges, attached, new Set(rows.filter(row => row.in_window).map(row => row.id)));
+  if (lane.savedBranch) {
+    const {root_event_id, member_ids} = lane.savedBranch;
+    for (const id of member_ids) branches.set(id, root_event_id);
+  }
+  const names = new Map([...new Set(branches.values())].map((root, index) => [root, index + 1]));
+  const owner = JSON.stringify([snapshot.owner_profile_id || snapshot.profile_id,
+    snapshot.channel?.toLowerCase(), snapshot.bot_login?.toLowerCase()]);
+  if (lane.branchOwner !== owner) {
+    lane.selectedBranch = lane.savedBranch && {root:lane.savedBranch.root_event_id, id:lane.savedBranch.branch_id};
+    lane.branchError = '';
+    lane.branchOwner = owner;
+  }
+  const queueInfo = lane.blind ? {} : snapshot.branch_queue || {};
+  const branchInfo = root => {
+    const info = root === lane.savedBranch?.root_event_id ? lane.savedBranch : queueInfo[root];
+    return savedBranches.get(info?.branch_id) || info;
+  };
+  const list = node('ol', undefined, target);
+  list.className = 'timeline';
+  const branchBar = node('div');
+  branchBar.className = 'bar';
+  list.before(branchBar);
+  const branchActions = node('div');
+  branchActions.className = 'bar';
+  list.before(branchActions);
+  const branchStatus = node('small', undefined, branchActions);
+  branchStatus.setAttribute('role', 'status');
+  const controls = [];
+  const branchButtons = new Map();
+  const selectedRoot = () => {
+    const selected = lane.selectedBranch;
+    if (!selected) return undefined;
+    const root = branches.get(selected.root);
+    if (selected.id) {
+      const current = [...names.keys()].find(root => branchInfo(root)?.branch_id === selected.id);
+      if (current !== undefined) return current;
+      if (branchInfo(root)?.branch_id) return undefined;
+    }
+    return root;
+  };
+  lane.updateBranchActions = () => {
+    const root = selectedRoot();
+    branchActions.hidden = lane.blind || root === undefined ||
+      (lane.savedBranch && root !== lane.savedBranch.root_event_id);
+    if (branchActions.hidden) return;
+    const info = branchInfo(root);
+    const state = info?.queue || 'open';
+    branchStatus.textContent = lane.branchError || (info ? labels[state] : '');
+    for (const [queue, button] of controls) {
+      button.hidden = queue === state;
+      button.disabled = !!lane.branchBusy;
+    }
+  };
+  const highlightBranch = () => {
+    const root = selectedRoot();
+    for (const [id, button] of branchButtons) button.setAttribute('aria-pressed', String(root === id));
+    for (const item of list.children) item.classList.toggle('dim', root !== undefined && item.dataset.branch !== root);
+    lane.updateBranchActions();
+  };
+  lane.selectBranch = root => {
+    lane.selectedBranch = root === undefined ? undefined : {root, id:branchInfo(root)?.branch_id};
+    lane.branchError = '';
+    highlightBranch();
+    return branchButtons.get(root);
+  };
+  for (const [root, number] of names) {
+    const button = node('button', 'Ветка ' + number, branchBar);
+    branchButtons.set(root, button);
+    button.onclick = () => lane.selectBranch(selectedRoot() === root ? undefined : root);
+  }
+  for (const [queue, title] of [['deferred', 'Отложить'], ['closed', 'Закрыть'], ['open', 'Вернуть на проверку']]) {
+    const button = node('button', title, branchActions);
+    controls.push([queue, button]);
+    button.onclick = async () => {
+      const root = selectedRoot();
+      if (root === undefined || lane.branchBusy) return;
+      const selected = lane.selectedBranch;
+      const identity = lane.savedBranch ? {branch_id:lane.savedBranch.branch_id}
+        : {snapshot_id:snapshot.snapshot_id, root_event_id:root};
+      lane.branchBusy = true;
+      lane.branchError = '';
+      lane.updateBranchActions();
+      try {
+        const row = await api('branches', {...identity, queue});
+        if (lane.snapshot === snapshot) {
+          queueInfo[root] = {branch_id:row.branch_id, queue:row.queue};
+          snapshot.branch_queue = queueInfo;
+        }
+        if (lane.selectedBranch === selected) selected.id = row.branch_id;
+        savedBranches.set(row.branch_id, row);
+        renderBranchQueue();
+        await refreshBranchQueue();
+      } catch (error) {
+        if (lane.selectedBranch === selected) lane.branchError = error.message;
+      } finally {
+        lane.branchBusy = false;
+        lane.updateBranchActions();
+      }
+    };
+  }
+  const chosen = new Set(analysis.evidence_event_ids || []);
+  const transmitted = new Set(lane.blind ? [] : snapshot.llm_event_ids || []);
+  const scores = new Map();
+  for (const part of analysis.reply_score?.parts || []) {
+    if (!scores.has(part.event_id)) scores.set(part.event_id, []);
+    scores.get(part.event_id).push((signals[part.kind] || part.kind) + ' +' + contributionFormat.format(part.value));
+  }
+  for (const row of rows) {
+    const item = node('li', undefined, list);
+    item.className = 'event';
+    item.classList.toggle('speech', row.source === 'speech');
+    item.classList.toggle('excluded', !row.in_window);
+    const branch = branches.get(row.id);
+    if (branch) {
+      item.dataset.branch = branch;
+      item.style.borderColor = `hsl(${names.get(branch) * 137.5}deg 55% 65%)`;
+    }
+    if (row.occurred_at) {
+      const time = node('time', clock(row.occurred_at), item);
+      time.dateTime = row.occurred_at;
+      time.title = row.occurred_at;
+    }
+    const who = row.source === 'speech' ? ('STT · ' + (row.speaker || 'голос неизвестен')) : (row.sender || row.source);
+    node('strong', ' · ' + who, item);
+    const contribution = scores.get(row.id);
+    const flags = [row.coverage == null ? '' : Math.round(row.coverage * 100) + '% речи',
+      branch ? 'ветка ' + names.get(branch) : (row.in_window && !lane.blind ? 'без связи' : ''),
+      row.excluded_reason, row.id === analysis.focus_event_id ? 'фокус' : '',
+      row.in_window && row.branch_context ? 'опора вне окна чата' : '',
+      chosen.has(row.id) && !row.branch_context ? 'опора' : '', transmitted.has(row.id) ? 'в запросе' : '',
+      contribution?.join(' · '),
+      row.available_at && row.available_at !== row.occurred_at ? 'получено ' + clock(row.available_at) : ''];
+    node('small', flags.filter(Boolean).join(' · '), item);
+    node('div', row.text, item);
+  }
+  highlightBranch();
+  if (preserveReview && lane.review && (lane.review.open || lane.reviewSnapshotId === snapshot.snapshot_id)) return;
+  lane.review?.remove();
+  lane.reviewSnapshotId = snapshot.snapshot_id;
+  const review = lane.review = node('details', undefined, lane.element);
+  node('summary', 'Разметка окна или ветки', review);
+  const draft = attached.find(row => row.subject === '' && row.label_origin === 'assistant_draft');
+  if (draft) node('p', 'Черновая оценка · ' + draft.draft_reason, review);
+  const inWindow = rows.filter(row => row.in_window);
+  const edgeTarget = lane.blind && draft?.edge_child && !draft.verdict && inWindow.find(row => row.id === draft.edge_child);
+  if (edgeTarget) node('p', 'Выбери более раннюю реплику или «Связи нет». Если связь неясна, отложи черновик. Уместность ответа можно оставить без оценки.', review);
+  const form = node('form', undefined, review);
+  form.className = 'bar';
+  const eventOption = row => [row.id, [edgeTarget && row.occurred_at && clock(row.occurred_at),
+    row.sender || row.source, (row.text || '').slice(0, 100)].filter(Boolean).join(' · ')];
+  const events = inWindow.map(eventOption);
+  const subject = field(form, 'Область оценки', [['','Всё окно'], ...events], lane.subject ?? analysis.focus_event_id);
+  subject.closest('label').hidden = lane.blind;
+  const verdict = field(form, 'Уместность ответа', [['','Без оценки'], ['reply','Стоит ответить'], ['no_reply','Не стоит отвечать']]);
+  const focusLabel = field(form, 'Предпочтительная реплика для ответа', [['','Без оценки'], ...events]);
+  const alternatives = node('details', undefined, form);
+  alternatives.className = 'focus-alternatives';
+  const alternativesSummary = node('summary', undefined, alternatives);
+  const alternativesList = node('div', undefined, alternatives);
+  alternativesList.setAttribute('role', 'group');
+  alternativesList.setAttribute('aria-label', 'Допустимые альтернативы');
+  const alternativeChoices = [];
+  for (const [id, title] of new Map(events)) {
+    const label = node('label', undefined, alternativesList);
+    const choice = node('input', undefined, label);
+    Object.assign(choice, {type:'checkbox', value:id});
+    node('span', title, label);
+    alternativeChoices.push(choice);
+  }
+  const selectedAlternatives = () => alternativeChoices.filter(choice => choice.checked).map(choice => choice.value);
+  const updateAlternatives = () => {
+    alternatives.hidden = verdict.value !== 'reply' || !focusLabel.value || alternativeChoices.length < 2;
+    for (const choice of alternativeChoices) {
+      choice.parentElement.hidden = choice.value === focusLabel.value;
+      if (choice.parentElement.hidden) choice.checked = false;
+    }
+    alternativesSummary.textContent = `Допустимые альтернативы (${selectedAlternatives().length})`;
+  };
+  verdict.onchange = focusLabel.onchange = alternativesList.onchange = updateAlternatives;
+  const queue = field(form, 'Очередь', [['open','На проверке'], ['deferred','Отложить'], ['closed','Закрыть']]);
+  const child = edgeTarget ? field(form, 'Реплика для проверки связи', [eventOption(edgeTarget)]) :
+    field(form, 'Исправить связь реплики', [['','Без правки'], ...events]);
+  const parentOptions = edgeTarget ? inWindow.filter(row => row.occurred_at && row.occurred_at < edgeTarget.occurred_at)
+    .map(eventOption) : events;
+  const parent = field(form, 'Ответ на', [['', edgeTarget ? 'Связи нет' : 'Убрать связь'], ...parentOptions]);
+  const actions = [['','Без оценки'], ...['answer','clarify','react','wait','skip'].map(action => [action, labels[action]])];
+  const preferred = field(form, 'Предпочтительно', actions);
+  const rejected = field(form, 'Хуже', actions);
+  const session = node('input', undefined, node('label', 'Название эфира для проверки модели', form));
+  session.maxLength = 100;
+  session.readOnly = lane.blind;
+  session.placeholder = snapshot.recording_id ? 'Использовать ID записи' : 'Указать эфир';
+  const occasion = node('input', undefined, node('label', 'Общий повод для связанных окон', form));
+  occasion.maxLength = 100;
+  const pattern = node('input', undefined, node('label', 'Что происходит в разговоре', form));
+  pattern.maxLength = 160;
+  const loadReview = () => {
+    const row = attached.find(item => item.subject === subject.value) || {};
+    verdict.value = row.verdict || '';
+    queue.value = row.label_origin === 'assistant_draft' ? 'closed' : row.queue || 'open';
+    child.value = row.edge_child || '';
+    parent.value = row.edge_parent || '';
+    preferred.value = row.preferred || '';
+    rejected.value = row.rejected || '';
+    session.value = row.recording_session || '';
+    focusLabel.value = row.focus_label || '';
+    for (const choice of alternativeChoices) choice.checked = row.alternative_focus_labels?.includes(choice.value) || false;
+    updateAlternatives();
+    occasion.value = row.occasion_id || '';
+    pattern.value = row.pattern || '';
+    lane.reviewDirty = false;
+  };
+  form.oninput = () => { lane.reviewDirty = true; };
+  subject.onchange = loadReview;
+  if (subject.selectedIndex < 0) subject.value = '';
+  loadReview();
+  node('button', draft ? 'Подтвердить оценку' : 'Сохранить', form);
+  const deferDraft = draft ? node('button', 'Отложить черновик', form) : null;
+  const feedback = node('p', undefined, review);
+  feedback.setAttribute('role', 'status');
+  form.onsubmit = async event => {
+    event.preventDefault();
+    try {
+      const deferring = !!deferDraft && event.submitter === deferDraft;
+      await api('reviews', {snapshot_id:snapshot.snapshot_id, subject:subject.value,
+        verdict:verdict.value, queue:deferring ? 'deferred' : queue.value, edge_child:child.value, edge_parent:parent.value,
+        preferred:preferred.value, rejected:rejected.value, recording_session:session.value,
+        focus_label:focusLabel.value, alternative_focus_labels:alternatives.hidden ? [] : selectedAlternatives(),
+        occasion_id:occasion.value, pattern:pattern.value,
+        confirm_draft:!!draft && !deferring});
+      lane.subject = subject.value;
+      await refreshReviews();
+      render(lane);
+      lane.review.open = true;
+      lane.review.querySelector('[role=status]').textContent = 'Оценка сохранена.';
+    } catch (error) { feedback.textContent = error.message; }
+  };
+}
+
+function display(key, snapshot, options = {}, preserveReview = false) {
+  let lane = lanes.get(key);
+  if (!lane) {
+    lane = {element:node('article', undefined, byId('lanes'))};
+    lane.content = node('div', undefined, lane.element);
+    lanes.set(key, lane);
+    const toggle = lane.toggle = node('button', undefined, byId('visibility'));
+    toggle.setAttribute('aria-pressed', 'true');
+    toggle.onclick = () => {
+      lane.element.hidden = !lane.element.hidden;
+      toggle.setAttribute('aria-pressed', String(!lane.element.hidden));
+    };
+  }
+  Object.assign(lane, {snapshot}, options);
+  render(lane, preserveReview);
+  return lane;
+}
+
+async function move(lane, cursor, alignment) {
+  if (lane.busy || (!alignment && (cursor < 1 || cursor > lane.count || !Number.isInteger(cursor)))) return;
+  lane.busy = true;
+  try {
+    const {reference_time, ...identity} = alignment || {};
+    lane.snapshot = await api(lane.path, {...lane.params, ...identity, cursor, reference_time});
+    Object.assign(lane.params, identity, {cursor:alignment ? lane.snapshot.replay_cursor : cursor});
+    lane.subject = undefined;
+    render(lane);
+    refreshBranchQueue();
+  } catch (error) { byId('status').textContent = error.message; }
+  finally { lane.busy = false; }
+}
+
+function renderBranchQueue() {
+  const queue = byId('branch-queue');
+  const expanded = new Map([...queue.children].map(group => [group.dataset.state, group.open]));
+  queue.replaceChildren();
+  for (const state of branchStates) {
+    const items = [...savedBranches.values()].filter(row => row.queue === state);
+    const details = node('details', undefined, queue);
+    details.dataset.state = state;
+    details.open = expanded.get(state) ?? (state === 'open' && items.length > 0);
+    node('summary', `${labels[state]} (${items.length})`, details);
+    const list = node('div', undefined, details);
+    list.className = 'bar';
+    for (const row of items) {
+      const {snapshot, snapshot_id, root_event_id, member_ids, branch_id} = row;
+      const root = snapshot.event_rows?.find(event => event.id === root_event_id);
+      const title = [label(snapshot), (root?.text || root_event_id).slice(0, 100), snapshot.checked_at].filter(Boolean).join(' · ');
+      const button = node('button', title, list);
+      button.onclick = () => {
+        const key = 'branch:' + JSON.stringify([branch_id, snapshot_id, root_event_id, member_ids]);
+        const subject = root?.in_window ? root_event_id : snapshot.event_rows?.find(event =>
+          event.in_window && member_ids.includes(event.id))?.id || '';
+        const lane = lanes.get(key) || display(key, {...snapshot, snapshot_id}, {savedBranch:row, subject});
+        lane.element.hidden = false;
+        lane.toggle.setAttribute('aria-pressed', 'true');
+        lane.selectBranch(root_event_id)?.focus({preventScroll:true});
+        lane.element.scrollIntoView();
+      };
+    }
+  }
+  for (const lane of lanes.values()) lane.updateBranchActions?.();
+}
+
+async function refreshBranchQueue() {
+  const request = ++branchRequest;
+  const status = byId('branch-status');
+  try {
+    const rows = await api('branches');
+    if (request !== branchRequest) return false;
+    if (JSON.stringify(rows) !== JSON.stringify([...savedBranches.values()]) || !byId('branch-queue').childElementCount) {
+      savedBranches = new Map(rows.map(row => [row.branch_id, row]));
+      renderBranchQueue();
+    }
+    status.textContent = '';
+    return true;
+  } catch (error) {
+    if (request === branchRequest) status.textContent = error.message;
+    return false;
+  }
+}
+
+async function refreshReviews() {
+  reviews = await api('reviews');
+  const queue = byId('queue');
+  queue.replaceChildren();
+  for (const state of ['open', 'deferred', 'closed']) {
+    const details = node('details', undefined, queue);
+    const items = reviews.filter(row => row.queue === state).sort((a, b) =>
+      (a.recording_session || '').localeCompare(b.recording_session || '') ||
+      (a.snapshot.checked_at || '').localeCompare(b.snapshot.checked_at || ''));
+    node('summary', `${labels[state]} (${items.length})`, details);
+    for (const row of items) {
+      const description = row.review_sample ? clock(row.snapshot.checked_at) : row.snapshot.analysis?.focus || row.snapshot.checked_at;
+      const draftLabel = row.label_origin === 'assistant_draft' ? ' · черновик' : '';
+      const button = node('button', label(row.snapshot) + ' · ' + description + draftLabel, details);
+      button.onclick = () => {
+        const key = 'review:' + row.snapshot_id;
+        const previous = lanes.get(key);
+        const blind = !!row.review_sample;
+        const preserveReview = previous?.reviewDirty && previous.subject === row.subject && previous.blind === blind;
+        const lane = display(key, {...row.snapshot, snapshot_id:row.snapshot_id}, {subject:row.subject, blind}, preserveReview);
+        lane.element.hidden = false;
+        lane.toggle.setAttribute('aria-pressed', 'true');
+        lane.review.open = true;
+        lane.element.scrollIntoView();
+      };
+    }
+  }
+}
+
+const importForm = byId('import');
+const replayControls = importForm.elements;
+function updateWindowControls() {
+  for (const label of importForm.querySelectorAll('[data-window]')) {
+    label.hidden = label.dataset.window !== replayControls.window_mode.value;
+    label.querySelector('input').disabled = label.hidden;
+  }
+  replayControls.chat_limit.disabled ||= replayControls.chat_priority.value === '0';
+  replayControls.speech_seconds.disabled ||= replayControls.speech_priority.value === '0';
+}
+for (const name of ['window_mode', 'chat_priority', 'speech_priority']) replayControls[name].onchange = updateWindowControls;
+updateWindowControls();
+importForm.onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target.elements;
+  const status = byId('status');
+  status.textContent = 'Читаю запись…';
+  try {
+    const files = await Promise.all([...form.files.files].map(async file => ({name:file.name, text:await file.text()})));
+    const recording = await api('recordings', {files});
+    const summary = [];
+    let archivedLane;
+    if (recording.decision_count) {
+      const path = 'decision';
+      const params = {recording_id:recording.decision_recording_id, cursor:1};
+      archivedLane = display(path + ':' + params.recording_id, await api(path, params),
+        {path, params, count:recording.decision_count, computedLane:null});
+      summary.push('Сохранённых решений · ' + recording.decision_count);
+    }
+    if (recording.count) {
+      const windowSettings = form.window_mode.value === 'bot'
+        ? {...(!form.chat_limit.disabled && {chat_limit:Number(form.chat_limit.value)}),
+           ...(!form.speech_seconds.disabled && {speech_seconds:Number(form.speech_seconds.value)})}
+        : {window_seconds:Number(form.seconds.value)};
+      const path = 'replay';
+      const identity = {profile_id:form.profile.value === form.profile.defaultValue ? '' : form.profile.value,
+        channel:form.channel.value, bot_login:form.bot.value};
+      const params = {recording_id:recording.recording_id, cursor:1, ...replayIdentity(archivedLane?.snapshot, identity),
+        window_mode:form.window_mode.value, ...windowSettings,
+        chat_priority:Number(form.chat_priority.value), speech_priority:Number(form.speech_priority.value),
+        analysis_method:form.method.value, timing_mode:form.mode.value, autoplay_rules:form.autoplay_rules.checked};
+      const computed = display(path + ':' + JSON.stringify(params), await api(path, params),
+        {path, params, identity, count:recording.count});
+      if (archivedLane) {
+        archivedLane.computedLane = computed;
+        render(archivedLane, true);
+      }
+      summary.push('Событий в записи · ' + recording.count);
+    }
+    status.textContent = summary.join(' / ');
+    refreshBranchQueue();
+  } catch (error) { status.textContent = error.message; }
+};
+
+let liveBranchKey;
+async function refreshLive() {
+  try {
+    const current = new Set();
+    const snapshots = await api('live');
+    for (const snapshot of snapshots) {
+      const key = 'live:' + JSON.stringify([snapshot.profile_id, snapshot.channel]);
+      current.add(key);
+      const lane = lanes.get(key);
+      if (lane?.review.open && lane.snapshot.snapshot_id !== snapshot.snapshot_id) continue;
+      if (JSON.stringify(lane?.snapshot) !== JSON.stringify(snapshot)) display(key, snapshot, {}, true);
+    }
+    for (const [key, lane] of lanes) {
+      if (!key.startsWith('live:') || current.has(key)) continue;
+      lane.element.remove();
+      lane.toggle.remove();
+      lanes.delete(key);
+    }
+    const branchKey = JSON.stringify(snapshots.filter(snapshot => snapshot.branch_queue)
+      .map(snapshot => [snapshot.snapshot_id, snapshot.branch_queue]));
+    if (branchKey !== liveBranchKey && await refreshBranchQueue()) liveBranchKey = branchKey;
+  } catch (error) { byId('status').textContent = error.message; }
+  finally { setTimeout(refreshLive, 4000); }
+}
+window.addEventListener('message', event => {
+  if (event.origin === location.origin && event.source === window.parent && event.data?.reviewsChanged)
+    refreshReviews().catch(error => { byId('status').textContent = error.message; });
+});
+refreshReviews().catch(error => { byId('status').textContent = error.message; });
+refreshLive();
+</script>
+</body>
+</html>

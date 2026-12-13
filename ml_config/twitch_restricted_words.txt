@@ -1,0 +1,52 @@
+# One term per line. These terms are stripped from text before embeddings/clustering.
+# This file is about Twitch platform safety vocabulary (not semantic toxicity labels).
+# Supports wildcard suffix:
+#   term*   -> matches term + endings
+# Supports phrase lines:
+#   term one term two
+#
+# Fill this file with your moderation dictionary.
+# Keep it lowercase for readability (matching is case-insensitive).
+
+# RU: race / ethnicity slurs
+нигер*
+черножоп*
+чурк*
+хач*
+узкоглаз*
+хохол*
+
+
+# EN: race / ethnicity slurs
+nigger*
+nigga*
+chink*
+spic*
+wetback*
+kike*
+coon*
+
+# RU: gender / orientation slurs
+пидор*
+педик*
+гомик*
+лесбух*
+трансуха*
+
+# EN: gender / orientation slurs
+faggot*
+dyke*
+tranny*
+shemale*
+
+# RU + EN: aggressive dehumanizing insults (high-risk in chat moderation)
+шлюх*
+проститут*
+whore*
+slut*
+
+# Self-harm / violent prompts (platform-risk phrases)
+kill yourself
+kys
+повесься
+

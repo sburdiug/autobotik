@@ -1,0 +1,490 @@
+  <style>
+    @scope (#profiles) {
+    :scope { font: 16px/1.55 system-ui, sans-serif; background: var(--field); color: var(--ink); }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    main { max-width: 60rem; padding: clamp(1.25rem, 5vw, 3rem); margin: 0 auto; }
+    h1 { margin: 0 0 1.25rem; font-size: clamp(1.6rem, 5.5vw, 2.4rem); line-height: 1.2; }
+    h2 { font-size: 1.2rem; margin: 0 0 .4rem; }
+    p { margin: 0 0 .9rem; }
+    section { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 1.25rem; min-width: 0; }
+    .profile { display: flex; gap: 1.25rem; justify-content: space-between; flex-wrap: wrap; align-items: end; }
+    .profile label { display: grid; gap: .4rem; flex: 1; max-width: 24rem; }
+    .profile p { margin: 0; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
+    .muted { color: var(--muted); }
+    .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+    button, select, input { min-height: 2.7rem; padding: .5rem .75rem; border-radius: .45rem; font: inherit; }
+    select, input { color: inherit; background: var(--field); border: 1px solid var(--border); width: 100%; }
+    button { border: 1px solid var(--lime); background: var(--lime); color: var(--black); font-weight: 700; cursor: pointer; }
+    button.secondary { background: transparent; color: var(--ink); border-color: var(--border); }
+    button:disabled, select:disabled, input:disabled { opacity: .6; cursor: default; }
+    button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    #connection { color: var(--accent); font-weight: 650; }
+    #notice { color: var(--error); margin: 1rem 0 0; }
+    #preset-settings { margin-top: 1rem; }
+    #profile-settings { margin: 1rem 0; }
+    summary { cursor: pointer; padding: .5rem 0; font-weight: 650; }
+    #settings-forms details { border-top: 1px solid var(--line); padding: .3rem 0; }
+    #settings-forms form { display: flex; gap: .75rem; align-items: end; flex-wrap: wrap; margin: .6rem 0 1rem; }
+    #settings-forms label { display: grid; gap: .25rem; flex: 1; min-width: min(12rem,100%); }
+    textarea { font: inherit; color: inherit; background: var(--field); border: 1px solid var(--border); min-height: 4rem; }
+    #draft { margin-top: 1rem; padding: .75rem .9rem; border-radius: .4rem; background: var(--field); white-space: pre-wrap; }
+    #draft, #channel, #decision { overflow-wrap: anywhere; }
+    dl { margin: .9rem 0 0; display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem; }
+    dd { margin: 0; }
+    @media (max-width: 42rem) { .grid { grid-template-columns: 1fr; } }
+    }
+  </style>
+  <main>
+    <h1>Управление профилями</h1>
+    <noscript>Для управления ботом требуется JavaScript.</noscript>
+    <section class="profile" aria-label="Профиль и канал">
+      <label>Профиль
+        <select id="profile" disabled><option>Загрузка…</option></select>
+      </label>
+      <label>Настроение
+        <select id="mood" disabled><option value="" hidden>—</option>LOCAL_UI_MOOD_OPTIONS</select>
+      </label>
+      <div>
+        <p id="channel" class="muted"></p>
+        <p id="connection" role="status"></p>
+        <p id="voice-status" class="muted"></p>
+      </div>
+      <button id="activate" type="button" disabled>Подключить</button>
+      <button id="disconnect" class="secondary" type="button" hidden>Отключить профиль</button>
+      <button id="recording" type="button" aria-pressed="false" disabled>Запись логов · Выкл</button>
+    </section>
+    <p id="notice" role="alert" hidden></p>
+    <section id="profile-settings"><details id="settings-panel">
+      <summary>Настройки профиля</summary>
+      <div id="settings-forms"></div>
+      <p id="settings-result" role="status"></p>
+    </details></section>
+    <section id="preset-settings" aria-labelledby="preset-title">
+      <h2 id="preset-title">Пресет чата</h2>
+      <p id="preset-empty" class="muted" hidden>Добавь файлы логов в папку <code>presets/</code>.</p>
+      <div class="profile">
+        <label>Twitch-канал для пресета
+          <select id="preset-channel" disabled></select>
+        </label>
+        <label id="preset-new-channel-label" hidden>Имя Twitch-канала
+          <input id="preset-new-channel" type="text" autocapitalize="none" spellcheck="false" disabled>
+        </label>
+        <label>Пресет
+          <select id="preset" disabled><option value="">Без пресета</option></select>
+        </label>
+        <button id="save-preset" type="button" disabled>Сохранить пресет</button>
+      </div>
+    </section>
+    <div class="grid">
+      <section aria-labelledby="parse-title">
+        <h2 id="parse-title">Ручной парс</h2>
+        <p class="muted">Создаёт черновик из доступного чата и речи.</p>
+        <div class="actions">
+          <button id="parse" type="button" disabled>Создать черновик</button>
+          <button id="parse-force" class="secondary" type="button" hidden disabled>Принудительный черновик</button>
+          <button id="context" class="secondary" type="button" disabled>Контекст</button>
+          <button id="voice-last" class="secondary" type="button" disabled>Последняя речь</button>
+          <button id="clear" class="secondary" type="button" disabled>Очистить контекст</button>
+        </div>
+        <p id="context-preview" style="white-space:pre-line;overflow-wrap:anywhere" hidden></p>
+        <div id="preview" role="status">
+          <p id="draft" hidden></p>
+          <p id="sources" class="muted"></p>
+          <p id="analysis-reason" class="muted" hidden></p>
+        </div>
+        <div class="actions">
+          <button id="send" type="button" hidden disabled>Отправить в Twitch</button>
+          <button id="reroll" class="secondary" type="button" hidden disabled>Реролл</button>
+        </div>
+      </section>
+      <section aria-labelledby="autoplay-title">
+        <h2 id="autoplay-title">Автоплей</h2>
+        <button id="explain-profile" class="secondary" type="button">Разобрать автоответ</button>
+        <div class="actions">
+          <button id="start" type="button" disabled>Наблюдать</button>
+          <button id="start-active" type="button" disabled>Включить ответы</button>
+          <button id="stop" class="secondary" type="button" disabled>Остановить</button>
+        </div>
+        <dl>
+          <dt>Состояние</dt><dd id="autoplay">—</dd>
+          <dt>Решение</dt><dd id="decision">—</dd>
+          <dt>Реплика в фокусе</dt><dd id="policy-focus">—</dd>
+          <dt>Выбор модели</dt><dd id="policy-action">—</dd>
+          <dt>Проверено окон</dt><dd id="checks">—</dd>
+          <dt>Поводов ответить</dt><dd id="eligible">—</dd>
+          <dt>Последняя проверка</dt><dd id="checked_at">—</dd>
+        </dl>
+        <div id="auto-draft-preview" hidden>
+          <p id="auto-draft"></p>
+          <button id="auto-send" type="button">Отправить</button>
+          <button id="auto-reroll" class="secondary" type="button">Другой вариант</button>
+          <button id="auto-reject" class="secondary" type="button">Не отправлять</button>
+        </div>
+        <form id="feedback" hidden>
+          <label>Какое действие лучше? <select id="preferred"></select></label>
+          <label>По сравнению с каким? <select id="rejected"></select></label>
+          <button type="submit">Сохранить оценку</button>
+        </form>
+        <p id="feedback-result" role="status"></p>
+      </section>
+    </div>
+  </main>
+  <script nonce="LOCAL_UI_TOKEN">
+    const token = 'LOCAL_UI_TOKEN';
+    const element = (id) => document.getElementById(id);
+    const profile = element('profile');
+    const mood = element('mood');
+    const presetChannel = element('preset-channel');
+    const newPresetChannel = element('preset-new-channel');
+    const preset = element('preset');
+    const otherChannel = '#';
+    let current = null;
+    let draftToken = '';
+    let busy = false;
+    let refreshing = false;
+    let actionVersion = 0;
+    let presetData;
+    const actionNames = {answer: 'Ответить', clarify: 'Уточнить', react: 'Отреагировать', wait: 'Подождать', skip: 'Пропустить'};
+    const settingsPanel = element('settings-panel');
+    const settingsForms = element('settings-forms');
+    let settingsVersion = 0;
+
+    async function showSettings(payload) {
+      const owner = profile.value;
+      const version = ++settingsVersion;
+      if (!owner || !settingsPanel.open) return;
+      settingsForms.inert = true;
+      try {
+        const rows = await request('/' + owner + '/settings', payload ? 'settings' : '', payload);
+        if (owner !== profile.value || version !== settingsVersion) return;
+        const opened = new Set([...settingsForms.querySelectorAll('details[open]')].map(item => item.dataset.group));
+        settingsForms.replaceChildren();
+        const groups = new Map();
+        for (const row of rows) {
+          if (!groups.has(row.section)) {
+            const group = document.createElement('details');
+            group.dataset.group = row.section;
+            group.open = opened.has(row.section);
+            const heading = document.createElement('summary');
+            heading.textContent = row.section;
+            group.append(heading);
+            settingsForms.append(group);
+            groups.set(row.section, group);
+          }
+          const form = document.createElement('form');
+          if (row.description) {
+            const description = document.createElement('span');
+            description.textContent = row.description;
+            form.append(description);
+          }
+          for (const spec of row.fields) {
+            const label = document.createElement('label');
+            label.textContent = spec.label;
+            const input = document.createElement(spec.options ? 'select' : spec.kind === 'textarea' ? 'textarea' : 'input');
+            if (spec.options) {
+              for (const [value, text] of spec.options) input.add(new Option(text, value));
+            } else if (input.tagName === 'INPUT') input.type = spec.kind;
+            input.value = spec.value;
+            input.name = spec.name;
+            if (spec.kind === 'password') input.autocomplete = 'new-password';
+            if (spec.min !== null) input.setAttribute(spec.kind === 'number' ? 'min' : 'minlength', spec.min);
+            if (spec.max !== null) input.setAttribute(spec.kind === 'number' ? 'max' : 'maxlength', spec.max);
+            input.required = row.action !== 'parse.user_prompt';
+            label.append(input);
+            form.append(label);
+          }
+          const save = document.createElement('button');
+          save.textContent = row.fields.length === 1 && row.fields[0].label === row.title ? 'Сохранить' : row.title;
+          form.append(save);
+          form.addEventListener('submit', event => {
+            event.preventDefault();
+            if (owner !== profile.value || settingsForms.inert) return;
+            if (row.action.startsWith('delete_') && !window.confirm(row.title + '?')) return;
+            void showSettings({action: row.action, ...Object.fromEntries(new FormData(form))});
+          });
+          groups.get(row.section).append(form);
+        }
+        element('settings-result').textContent = payload ? 'Сохранено.' : '';
+        if (payload) void refresh(true);
+      } catch (error) {
+        if (owner === profile.value && version === settingsVersion) {
+          element('settings-result').textContent = error.message;
+        }
+      } finally {
+        if (version === settingsVersion) settingsForms.inert = false;
+      }
+    }
+    settingsPanel.addEventListener('toggle', () => {
+      if (settingsPanel.open) void showSettings();
+    });
+
+    function showNotice(message = '') {
+      element('notice').textContent = message;
+      element('notice').hidden = !message;
+    }
+
+    function showDraft(text = '', sources = '', reason = '') {
+      draftToken = '';
+      element('draft').textContent = text;
+      element('draft').hidden = !text;
+      element('sources').textContent = sources;
+      element('analysis-reason').textContent = reason ? `Причина выбора: ${reason}` : '';
+      element('analysis-reason').hidden = !reason;
+    }
+
+    function selectedPresetChannel() {
+      return presetChannel.value === otherChannel ? newPresetChannel.value.trim().toLowerCase() : presetChannel.value;
+    }
+
+    function renderPresets(preferredChannel = presetChannel.value) {
+      const { channel, chat_presets: presets = [], chat_preset_assignments: assignments = {}, channel_chat_preset: listeningPreset } = current ?? {};
+      const data = JSON.stringify([channel, presets, assignments, listeningPreset]);
+      if (data !== presetData) {
+        presetData = data;
+        const channels = [...new Set([channel, ...Object.keys(assignments)].filter(Boolean))];
+        presetChannel.replaceChildren(...channels.map(name => new Option(`#${name}`, name)));
+        if (current) presetChannel.add(new Option('Другой канал…', otherChannel));
+        if (preferredChannel === otherChannel || channels.includes(preferredChannel)) presetChannel.value = preferredChannel;
+        selectSavedPreset();
+      }
+      const customChannel = presetChannel.value === otherChannel;
+      element('preset-new-channel-label').hidden = !current || !customChannel;
+      element('preset-empty').hidden = !current || presets.length > 0;
+      presetChannel.disabled = busy || !current;
+      newPresetChannel.disabled = busy || !current;
+      preset.disabled = busy || !current || !selectedPresetChannel();
+      element('save-preset').disabled = preset.disabled || (preset.value !== '' && !presets.includes(preset.value));
+    }
+
+    function selectSavedPreset() {
+      const channel = selectedPresetChannel();
+      const presets = current?.chat_presets ?? [];
+      const assignments = current?.chat_preset_assignments ?? {};
+      const savedPreset = (channel === current?.channel ? current.channel_chat_preset : Object.hasOwn(assignments, channel) && assignments[channel]) || '';
+      preset.replaceChildren(new Option('Без пресета', ''), ...presets.map(id => new Option(id, id)));
+      if (savedPreset && !presets.includes(savedPreset)) preset.add(new Option(`${savedPreset} (недоступен)`, savedPreset));
+      preset.value = savedPreset;
+    }
+
+    function render() {
+      const active = current?.active;
+      const channel = current?.channel;
+      element('voice-status').textContent = current?.voice_status || '';
+      element('context').disabled = busy || !channel;
+      element('voice-last').disabled = busy || !active || !channel;
+      element('channel').textContent = channel ? `Канал #${channel}` : current ? 'Выбери канал в настройках профиля' : '';
+      const connection = active ? 'Профиль подключён' : current ? 'Профиль отключён' : '';
+      if (element('connection').textContent !== connection) element('connection').textContent = connection;
+      profile.disabled = busy || !profile.value;
+      renderPresets();
+      mood.disabled = busy || !current;
+      if (!busy) mood.value = current?.reply_mood ?? '';
+      element('activate').disabled = busy || !channel || active;
+      element('activate').hidden = !!active;
+      element('disconnect').hidden = !active;
+      element('disconnect').disabled = busy;
+      element('recording').disabled = busy || !active || !channel;
+      element('recording').setAttribute('aria-pressed', String(!!current?.recording));
+      element('recording').textContent = current?.recording ? 'Запись логов · Вкл' : 'Запись логов · Выкл';
+      element('clear').disabled = busy || !active || !channel;
+      element('parse').disabled = busy || !channel || !active;
+      element('parse-force').hidden = !current?.can_force_parse;
+      element('parse-force').disabled = element('parse').disabled || !current?.can_force_parse;
+      for (const id of ['send', 'reroll']) {
+        element(id).hidden = !draftToken;
+        element(id).disabled = busy || !active || !draftToken;
+      }
+
+      const auto = current?.autoplay;
+      element('explain-profile').disabled = !active;
+      element('explain-profile').onclick = () => window.showLiveProfile(profile.value);
+      element('policy-focus').textContent = auto?.focus || '—';
+      element('policy-action').textContent = actionNames[auto?.policy_action] || '—';
+      const feedback = element('feedback');
+      feedback.hidden = !auto?.sample_id;
+      if (feedback.dataset.sample !== (auto?.sample_id || '')) {
+        feedback.dataset.sample = auto?.sample_id || '';
+        for (const id of ['preferred', 'rejected']) {
+          const select = element(id);
+          select.replaceChildren(new Option('Выбери действие', ''), ...Object.entries(actionNames)
+            .map(([action, label]) => new Option(label, action)));
+          select.value = id === 'preferred' ? auto?.policy_action || '' : '';
+        }
+      }
+      feedback.inert = busy;
+      element('start').disabled = busy || !channel || !active || !auto || (auto.running && auto.mode === 'dry_run');
+      element('start-active').disabled = busy || !channel || !active || !auto || (auto.running && auto.mode === 'active');
+      element('stop').disabled = busy || !auto?.running;
+      element('autoplay').textContent = auto ? (auto.running ? (auto.mode === 'active' ? 'Ответы включены' : 'Наблюдение') : 'Остановлен') : '—';
+      const autoDraft = current?.autoplay_draft;
+      element('auto-draft-preview').hidden = !active || !autoDraft;
+      element('auto-draft').textContent = autoDraft?.text || '';
+      element('auto-send').disabled = element('auto-reject').disabled = element('auto-reroll').disabled = busy || !active || !autoDraft;
+      const decisionLabel = { wait: 'Ждать', skip: 'Пропустить', respond: 'Ответить' }[auto?.action];
+      element('decision').textContent = auto?.running && decisionLabel ? `${decisionLabel} · ${auto.reason}` : auto?.reason || '—';
+      element('checks').textContent = auto?.checks ?? '—';
+      element('eligible').textContent = auto?.eligible ?? '—';
+      element('checked_at').textContent = auto?.checked_at ? new Date(auto.checked_at).toLocaleString() : '—';
+    }
+
+    async function request(path, action, payload) {
+      const options = action ? { method: 'POST', headers: { 'X-Local-UI-Token': token } } : {};
+      if (payload) {
+        options.headers['Content-Type'] = 'application/json';
+        options.body = JSON.stringify(payload);
+      }
+      const response = await fetch(`/api/profiles${path}`, options);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw Object.assign(new Error(data.error || 'Связь с ботом прервана.'), {code: data.code});
+      return data;
+    }
+
+    async function refresh(reportError = false) {
+      if (busy || refreshing || !profile.value || document.hidden) return;
+      const id = profile.value;
+      const version = actionVersion;
+      refreshing = true;
+      try {
+        const data = await request(`/${id}`);
+        if (id === profile.value && !busy && version === actionVersion) {
+          if (current && (!data.active || current.channel !== data.channel || current.context_version !== data.context_version)) {
+            showDraft();
+            element('context-preview').textContent = '';
+            element('context-preview').hidden = true;
+          }
+          current = data;
+        }
+      } catch (error) {
+        if (id === profile.value && !busy && reportError) showNotice(error.message);
+      } finally {
+        refreshing = false;
+        render();
+        if (id !== profile.value) void refresh(true);
+      }
+    }
+
+    async function perform(action, payload) {
+      if (busy || !profile.value) return;
+      busy = true;
+      actionVersion += 1;
+      showNotice();
+      const creatingDraft = action === 'parse' || action === 'parse-force';
+      if (creatingDraft) showDraft('Создаю черновик…');
+      if (action === 'reroll') showNotice('Подбираю другой вариант…');
+      render();
+      try {
+        const data = await request(`/${profile.value}/${action}`, action, payload);
+        if (action === 'context' || action === 'voice-last') {
+          element('context-preview').textContent = data.preview;
+          element('context-preview').hidden = false;
+        } else if (action === 'reroll' && payload.draft_token === current?.autoplay_draft?.draft_token) {
+          current.autoplay_draft = data;
+          showNotice(data.notice);
+        } else if (creatingDraft || action === 'reroll') {
+          showDraft(data.text, `Чат: ${data.chat_count} · Сегменты речи: ${data.speech_count}`, data.analysis_reason);
+          draftToken = data.draft_token || '';
+          showNotice(data.notice);
+        } else if (action === 'send' || action === 'reject') {
+          if (payload.draft_token === draftToken) draftToken = '';
+          else if (current) current.autoplay_draft = null;
+          showNotice(data.status);
+        } else {
+          current = data;
+          if (action === 'preset') {
+            presetData = undefined;
+            newPresetChannel.value = '';
+            renderPresets(payload.channel);
+          }
+          if (action === 'clear' || action === 'disconnect') {
+            showDraft();
+            element('context-preview').textContent = '';
+            element('context-preview').hidden = true;
+            if (action === 'clear') showNotice('Контекст очищен. Жду новые реплики.');
+          }
+          if (action === 'preference') element('feedback-result').textContent = 'Оценка сохранена для обучения.';
+        }
+      } catch (error) {
+        if (creatingDraft) showDraft();
+        if (action === 'reroll' && error.code === 'stale_draft') {
+          if (payload.draft_token === draftToken) showDraft();
+          else if (current) current.autoplay_draft = null;
+        }
+        if (action === 'send' || action === 'reject') {
+          if (payload.draft_token === draftToken) draftToken = '';
+          else if (current) current.autoplay_draft = null;
+        }
+        showNotice(error.message);
+      } finally {
+        busy = false;
+        render();
+      }
+    }
+
+    async function loadProfiles() {
+      try {
+        const users = await request('');
+        profile.replaceChildren(...users.map(({ name, channel, id }) => {
+          return new Option(channel ? `${name} · #${channel}` : name, id);
+        }));
+        if (!users.length) {
+          profile.add(new Option('Нет профилей', ''));
+          showNotice('Зарегистрируй Twitch-профиль один раз через /start в Telegram, затем обнови страницу.');
+        }
+        render();
+        await refresh(true);
+        if (settingsPanel.open) await showSettings();
+      } catch (error) {
+        profile.replaceChildren(new Option('Профили недоступны', ''));
+        showNotice(error.message);
+      }
+    }
+
+    profile.addEventListener('change', () => {
+      settingsVersion++;
+      element('context-preview').hidden = true;
+      settingsForms.replaceChildren();
+      element('settings-result').textContent = '';
+      element('feedback-result').textContent = '';
+      if (settingsPanel.open) void showSettings();
+      current = null;
+      presetChannel.value = '';
+      newPresetChannel.value = '';
+      showNotice();
+      showDraft();
+      render();
+      void refresh(true);
+    });
+    for (const [control, event] of [[presetChannel, 'change'], [newPresetChannel, 'input']]) {
+      control.addEventListener(event, () => {
+        selectSavedPreset();
+        renderPresets();
+      });
+    }
+    preset.addEventListener('change', () => renderPresets());
+    element('save-preset').addEventListener('click', () => {
+      void perform('preset', { channel: selectedPresetChannel(), preset_id: preset.value });
+    });
+    element('recording').addEventListener('click', () =>
+      void perform('recording', {enabled: !current.recording, channel: current.channel}));
+    element('clear').addEventListener('click', () => void perform('clear', {channel: current.channel}));
+    element('send').addEventListener('click', () => void perform('send', {draft_token: draftToken}));
+    element('reroll').addEventListener('click', () => void perform('reroll', {draft_token: draftToken}));
+    for (const action of ['activate', 'disconnect', 'parse', 'parse-force', 'start', 'start-active', 'stop', 'context', 'voice-last']) {
+      element(action).addEventListener('click', () => void perform(action));
+    }
+    element('auto-send').addEventListener('click', () => void perform('send', current.autoplay_draft));
+    element('auto-reroll').addEventListener('click', () => void perform('reroll', {draft_token: current.autoplay_draft.draft_token}));
+    element('auto-reject').addEventListener('click', () => void perform('reject', current.autoplay_draft));
+    mood.addEventListener('change', () => void perform('mood', { reply_mood: mood.value }));
+    element('feedback').addEventListener('submit', event => {
+      event.preventDefault();
+      const preferred = element('preferred').value;
+      const rejected = element('rejected').value;
+      if (!preferred || !rejected || preferred === rejected) return showNotice('Выбери два разных действия.');
+      void perform('preference', {sample_id: element('feedback').dataset.sample, preferred, rejected});
+    });
+    void loadProfiles();
+    setInterval(() => void refresh(), 4000);
+  </script>
